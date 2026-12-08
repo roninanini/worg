@@ -64,7 +64,7 @@ MQTT_PASSWORD = passwords.MQTT_PASSWORD
 i2c = I2C(0, scl=Pin(22), sda=Pin(21), freq=400000)
 mcp = Libs.mcp23017.MCP23017(i2c, 0x27)
 ds = DS3231(i2c)
-circle = 60*5
+circle = 60*2
 
 # -----------GLOBAL VARIABLES (Lighting and VPD)-----------#
 plant_global_phase = 0
