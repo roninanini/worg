@@ -15,7 +15,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 You can access the source code on site: https://github.com/roninanini/worg
-v1.08
+v1.9
 """
 
 # ┌─────────────────────────────────────────────────────────────┐
@@ -83,6 +83,13 @@ plants_watering = {
 
 is_watering = False
 
+# -----------HEATER (dimmer I2C)-----------#
+HEATER_STEP = 6
+HEATER_MAX = 78
+DIMMER_ADDR = 0x50
+DIMMER_REG = 0x10
+heater_value = 0
+
 
 # -----------FUNCTIONS TO UPDATE GLOBAL PARAMETERS-----------#
 def update_global_parameters():
@@ -98,6 +105,29 @@ def update_global_parameters():
     print(f"[STATUS]: Parameters updated - Phase: {plant_global_phase}")
     print(f"[STATUS]: Lighting: {hour_min}h to {hour_max}h")
     print(f"[STATUS]: VPD: {vpd_min} to {vpd_max}")
+
+
+# -----------HEATER CONTROL (dimmer I2C)-----------#
+def set_heater(value):
+    global heater_value
+    value = max(0, min(HEATER_MAX, value))
+    heater_value = value
+    try:
+        i2c.writeto_mem(DIMMER_ADDR, DIMMER_REG, bytes([value]))
+        print(f"[HEATER]: Dimmer set to {value}")
+        return True
+    except Exception as e:
+        print(f"[ERROR]: Failed to set dimmer: {e}")
+        return False
+
+def update_heater_by_vpd(vpd_actual):
+    if vpd_actual < vpd_min:
+        set_heater(heater_value + HEATER_STEP)
+    elif vpd_actual > vpd_max:
+        set_heater(heater_value - HEATER_STEP)
+    else:
+        set_heater(heater_value)
+    # sempre envia o valor atual ao dimmer, mesmo que não mude
 
 
 # -----------DATA PERSISTENCE-----------#
@@ -187,7 +217,7 @@ def execute_watering_cycle(plant_id, cycles, water_pump):
 def water_plant(plant_id):
     state = plants_watering[plant_id]["phase"]
     print(f"[CONTROL]: Watering plant {plant_id} - Amount: {state}")
-    cycles = {0:0, 1:4, 2:9, 3:13}.get(state, 0)
+    cycles = {0:0, 1:5, 2:10, 3:13}.get(state, 0)
 
     if cycles > 0:
         pump = getattr(io, f'water_pump_{plant_id}')
@@ -319,6 +349,9 @@ def mqtt_publish_sensors():
         #client.publish('worg/electrical/frequency', f'{{"frequency": {frequency}}}', retain=True, qos=1)
         #client.publish('worg/electrical/power_factor', f'{{"power factor": {power_factor}}}', retain=True, qos=1)
         print("[OK]: MQTT electrical published")
+
+        client.publish('worg/status/heater', f'{{"heater": {heater_value}}}', retain=True, qos=1)
+        print(f"[OK]: MQTT heater status published: {heater_value}")
 
         #client.publish('worg/status/water_pump1', "1" if mcp.pin(3) else "0", retain=True, qos=1)
         #client.publish('worg/status/water_pump2', "1" if mcp.pin(2) else "0", retain=True, qos=1)
@@ -532,20 +565,25 @@ while True:
 
         vpd_actual = io.vpd()
         if vpd_actual < vpd_min:
-            io.deshumidifier(1)
             io.humidifier(0)
-        elif vpd_min <= vpd_actual < vpd_max:
-            io.deshumidifier(0)
-            io.humidifier(0)
-        else:
-            io.deshumidifier(0)
+        elif vpd_actual > vpd_max:
             io.humidifier(1)
+        else:
+            io.humidifier(0)
 
         hour = ds.hour()
+        print(f"[DEBUG]: Current hour from DS3231 = {hour} | Dark window: {hour_min}h to {hour_max}h")
         if hour_min <= hour < hour_max:
             io.lighting(0)
+            update_heater_by_vpd(vpd_actual)
+            print(f"[HEATER]: Light OFF - heater value = {heater_value}")
         else:
-            io.lighting(1)
+            if set_heater(0):
+                io.lighting(1)
+                print(f"[HEATER]: Light ON - heater forced to 0")
+            else:
+                io.lighting(0)
+                print(f"[SAFETY]: Heater zero failed, light kept OFF")
 
         # Verificar regas pendentes
         check_pending_watering()

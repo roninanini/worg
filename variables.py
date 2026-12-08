@@ -82,11 +82,11 @@ class IO:
         self.fan_2_state = state
 
     def humidifier(self, state):
-        mcp.pin(12, mode=0, value=state)
+        mcp.pin(11, mode=0, value=state)
         self.humidifier_state = state
 
     def deshumidifier(self, state):
-        mcp.pin(11, mode=0, value=state)
+        mcp.pin(12, mode=0, value=state)
         self.deshumidifier_state = state
 
     # --------------- GETTERS TO STATUS ---------------#
