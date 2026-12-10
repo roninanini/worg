@@ -84,8 +84,9 @@ plants_watering = {
 is_watering = False
 
 # -----------HEATER (dimmer I2C)-----------#
-HEATER_STEP = 6
+HEATER_STEP = 3
 HEATER_MAX = 78
+HEATER_TEMP_LIMIT = 26
 DIMMER_ADDR = 0x50
 DIMMER_REG = 0x10
 heater_value = 0
@@ -120,9 +121,13 @@ def set_heater(value):
         print(f"[ERROR]: Failed to set dimmer: {e}")
         return False
 
-def update_heater_by_vpd(vpd_actual):
+def update_heater_by_vpd(vpd_actual, temp_actual):
     if vpd_actual < vpd_min:
-        set_heater(heater_value + HEATER_STEP)
+        if temp_actual >= HEATER_TEMP_LIMIT:
+            print(f"[HEATER]: Temp {temp_actual}C >= {HEATER_TEMP_LIMIT}C, increment blocked")
+            set_heater(heater_value)
+        else:
+            set_heater(heater_value + HEATER_STEP)
     elif vpd_actual > vpd_max:
         set_heater(heater_value - HEATER_STEP)
     else:
@@ -350,7 +355,7 @@ def mqtt_publish_sensors():
         #client.publish('worg/electrical/power_factor', f'{{"power factor": {power_factor}}}', retain=True, qos=1)
         print("[OK]: MQTT electrical published")
 
-        client.publish('worg/status/heater', f'{{"heater": {heater_value}}}', retain=True, qos=1)
+        client.publish('worg/status/heater', f'{{"heater": {float(heater_value)}}}', retain=True, qos=1)
         print(f"[OK]: MQTT heater status published: {heater_value}")
 
         #client.publish('worg/status/water_pump1', "1" if mcp.pin(3) else "0", retain=True, qos=1)
@@ -575,7 +580,7 @@ while True:
         print(f"[DEBUG]: Current hour from DS3231 = {hour} | Dark window: {hour_min}h to {hour_max}h")
         if hour_min <= hour < hour_max:
             io.lighting(0)
-            update_heater_by_vpd(vpd_actual)
+            update_heater_by_vpd(vpd_actual, temp)
             print(f"[HEATER]: Light OFF - heater value = {heater_value}")
         else:
             if set_heater(0):
