@@ -15,7 +15,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 You can access the source code on site: https://github.com/roninanini/worg
-v1.1
+v1.11
 """
 
 # ┌─────────────────────────────────────────────────────────────┐
@@ -122,12 +122,14 @@ def set_heater(value):
         return False
 
 def update_heater_by_vpd(vpd_actual, temp_actual):
+    # Trava de temperatura tem prioridade: se temp >= limite, decrementa sempre
+    if temp_actual >= HEATER_TEMP_LIMIT:
+        print(f"[HEATER]: Temp {temp_actual}C >= {HEATER_TEMP_LIMIT}C, decrementing to cool down")
+        set_heater(heater_value - HEATER_STEP)
+        return
+    # Lógica normal por VPD
     if vpd_actual < vpd_min:
-        if temp_actual >= HEATER_TEMP_LIMIT:
-            print(f"[HEATER]: Temp {temp_actual}C >= {HEATER_TEMP_LIMIT}C, increment blocked")
-            set_heater(heater_value)
-        else:
-            set_heater(heater_value + HEATER_STEP)
+        set_heater(heater_value + HEATER_STEP)
     elif vpd_actual > vpd_max:
         set_heater(heater_value - HEATER_STEP)
     else:
@@ -533,7 +535,7 @@ while True:
                 if wlan.isconnected():
                     print(f"[OK]: WiFi reconnected! IP: {wlan.ifconfig()[0]}")
                 else:
-                    print("[WARNING]: WiFi still disconnected, continuing offline")
+                    print(f"[WARNING]: WiFi still disconnected, continuing offline")
             except Exception as e:
                 print(f"[WARNING]: WiFi reconnect error: {e}")
 
